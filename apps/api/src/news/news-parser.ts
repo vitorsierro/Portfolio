@@ -53,9 +53,15 @@ export function parseNewsHtml(html: string, sourceUrl: string): NewsArticle {
       const fields = [...raw.matchAll(/"(?:content|title)":"((?:\\.|[^"\\])*)"/g)];
       if (!fields.length) {
         try {
-          const payload = JSON.parse(raw);
-          if (typeof payload.content === 'string') paragraphs = articleParagraphs(parseDocument(payload.content) as unknown as Node);
-          if (typeof payload.title === 'string') articleTitle = clean(payload.title);
+          const payload: unknown = JSON.parse(raw);
+          if (payload && typeof payload === 'object') {
+            const record = payload as Record<string, unknown>;
+            if (typeof record.content === 'string') {
+              const extracted = articleParagraphs(parseDocument(record.content) as unknown as Node);
+              if (extracted.length) paragraphs = extracted;
+            }
+            if (!articleTitle && typeof record.title === 'string') articleTitle = clean(record.title);
+          }
         } catch { /* Next.js Flight chunks are handled as escaped fields below. */ }
       }
       for (const field of fields) {
