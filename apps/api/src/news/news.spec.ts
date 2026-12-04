@@ -20,6 +20,12 @@ describe('news reader', () => {
     expect(parseNewsHtml(`<script type="application/ld+json">${JSON.stringify(schema)}</script>`, url))
       .toMatchObject({ title: 'Teste', paragraphs: ['Primeiro', 'Segundo'], restricted: true });
   });
+  it('extracts the requested Healthy Male article from its JSON-LD article body', () => {
+    const schema = { '@type': 'NewsArticle', headline: 'Como superar a compulsão por pornografia', articleBody: 'Primeiro parágrafo.\nSegundo parágrafo.', author: { name: 'Psicólogo' } };
+    expect(parseNewsHtml(`<script type="application/ld+json">${JSON.stringify(schema)}</script>`,
+      'https://healthymale.org.au/health-article/how-overcome-pornography-addiction-psychologists-guide'))
+      .toMatchObject({ title: 'Como superar a compulsão por pornografia', author: 'Psicólogo', paragraphs: ['Primeiro parágrafo.', 'Segundo parágrafo.'] });
+  });
   it('omits navigation, recommendations and scripts from article HTML', () => {
     expect(parseNewsHtml('<h1>Teste</h1><article><p>Texto.</p><aside><p>Outro artigo</p></aside><div class="related"><p>Recomendação</p></div><script>alert(1)</script><p>Final.</p></article>', url).paragraphs)
       .toEqual(['Texto.', 'Final.']);
@@ -29,6 +35,13 @@ describe('news reader', () => {
   });
   it.each(['https://127.0.0.1', 'https://www.uol.com.br.evil.com/test', 'https://www.uol.com.br:8443', 'https://me@www.uol.com.br', 'http://www.uol.com.br'])('rejects unsupported targets: %s', (value) => {
     expect(() => newsUrl(value)).toThrow();
+  });
+  it('accepts the requested Healthy Male article without accepting lookalike domains', () => {
+    expect(newsUrl('https://healthymale.org.au/health-article/how-overcome-pornography-addiction-psychologists-guide').hostname)
+      .toBe('healthymale.org.au');
+    expect(newsUrl('https://www.healthymale.org.au/health-article/example').hostname)
+      .toBe('www.healthymale.org.au');
+    expect(() => newsUrl('https://healthymale.org.au.evil.example/article')).toThrow();
   });
   it('fetches HTML with redirects disabled', async () => {
     const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(new Response(html, { headers: { 'content-type': 'text/html' } }));

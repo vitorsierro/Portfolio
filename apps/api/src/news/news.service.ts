@@ -3,7 +3,8 @@ import { parseNewsHtml } from './news-parser';
 
 const HOSTS = new Set(['uol.com.br', 'www.uol.com.br', 'noticias.uol.com.br', 'economia.uol.com.br',
   'www1.folha.uol.com.br', 'g1.globo.com', 'ge.globo.com', 'oglobo.globo.com', 'valor.globo.com',
-  'www.estadao.com.br', 'www.cnnbrasil.com.br', 'www.bbc.com', 'www.bbc.co.uk']);
+  'www.estadao.com.br', 'www.cnnbrasil.com.br', 'www.bbc.com', 'www.bbc.co.uk',
+  'healthymale.org.au', 'www.healthymale.org.au']);
 const MAX_BYTES = 4 * 1024 * 1024;
 export function newsUrl(value: string): URL {
   let url: URL;
