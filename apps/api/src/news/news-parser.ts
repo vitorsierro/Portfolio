@@ -39,10 +39,46 @@ export function parseNewsHtml(html: string, sourceUrl: string): NewsArticle {
   const meta = (key: string) => nodes.find((node) => node.name === 'meta' &&
     (node.attribs?.property === key || node.attribs?.name === key))?.attribs?.content ?? '';
   let title = meta('og:title') || clean(text(nodes.find((node) => node.name === 'h1') ?? {}));
+  const isHealthyMale = ['healthymale.org.au', 'www.healthymale.org.au'].includes(new URL(sourceUrl).hostname);
+  let articleTitle = '';
   let author = meta('author');
   let publishedAt = meta('article:published_time');
   let restricted = false;
   let paragraphs: string[] = [];
+
+  // HTML-embedded JSON content can come from the server as decoded or escaped markup.
+  if (isHealthyMale) {
+    for (const node of nodes.filter((item) => item.name === 'script' && !item.attribs?.type)) {
+      const raw = (node.children ?? []).map((child) => child.data ?? '').join('');
+      const fields = [...raw.matchAll(/"(?:content|title)":"((?:\\.|[^"\\])*)"/g)];
+      if (!fields.length) {
+        try {
+          const payload: unknown = JSON.parse(raw);
+          if (payload && typeof payload === 'object') {
+            const record = payload as Record<string, unknown>;
+            if (typeof record.content === 'string') {
+              const extracted = articleParagraphs(parseDocument(record.content) as unknown as Node);
+              if (extracted.length) paragraphs = extracted;
+            }
+            if (!articleTitle && typeof record.title === 'string') articleTitle = clean(record.title);
+          }
+        } catch { /* Next.js Flight chunks are handled as escaped fields below. */ }
+      }
+      for (const field of fields) {
+        try {
+          const value = JSON.parse(`"${field[1]}"`);
+          if (typeof value !== 'string') continue;
+          const decoded = articleParagraphs(parseDocument(value) as unknown as Node);
+          if (decoded.length) {
+            if (decoded.length > paragraphs.length) paragraphs = decoded;
+          } else if (!articleTitle && value.length < 500 && !/[<>]/.test(value)) {
+            articleTitle = clean(value);
+          }
+        } catch { /* Ignore non-text or malformed script fields. */ }
+      }
+    }
+    if (articleTitle) title = articleTitle;
+  }
 
   // UOL's hydration data contains article fragments without navigation or overlays.
   const stateNode = nodes.find((node) => node.attribs?.id === 'VUELAND_STATE');
@@ -88,7 +124,7 @@ export function parseNewsHtml(html: string, sourceUrl: string): NewsArticle {
   for (const node of nodes.filter((node) => node.attribs?.type === 'application/ld+json')) {
     try { visitSchema(JSON.parse((node.children ?? []).map((child) => child.data ?? '').join(''))); } catch { /* Invalid metadata is not article text. */ }
   }
-  if (!paragraphs.length) {
+  if (!paragraphs.length && !isHealthyMale) {
     const candidates = nodes.filter((node) => node.attribs?.itemprop === 'articleBody' || node.name === 'article' ||
       /(?:^|\s)(?:materia-conteudo|c-news__body|article-body|content-text)(?:\s|$)/.test(node.attribs?.class ?? ''));
     const extracted = candidates.map(articleParagraphs);
