@@ -17,10 +17,17 @@ function inventory(text) {
   return Object.fromEntries([...packages].map(([name, versions]) => [name, [...versions]]));
 }
 
-async function audit(text, request = fetch) {
+async function audit(text, request = fetch, exceptionsOverride = exceptions, now = Date.now()) {
   const packages = inventory(text);
   // Endpoint oficial do npm audit, com as versões realmente resolvidas.
   // O audit do Yarn Classic ignora overrides fora da faixa do pacote pai.
+  for (const exception of exceptionsOverride) {
+    const depVersions = packages[exception.package];
+    if (now >= Date.parse(`${exception.expires}T00:00:00Z`) &&
+      depVersions?.length > 0 && depVersions.every((version) => exception.versions.includes(version))) {
+      throw Error(`Exceção expirada para ${exception.package}: ${exception.advisory}`);
+    }
+  }
   const response = await request('https://registry.npmjs.org/-/npm/v1/security/advisories/bulk', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(packages), signal: AbortSignal.timeout(30000),
@@ -31,13 +38,14 @@ async function audit(text, request = fetch) {
   const counts = { info: 0, low: 0, moderate: 0, high: 0, critical: 0 };
   const advisories = [];
   for (const [name, items] of Object.entries(result)) {
-    if (!packages[name] || !Array.isArray(items)) throw Error('Resposta de auditoria inconsistente');
+    const depVersions = packages[name];
+    if (!depVersions || !Array.isArray(items)) throw Error('Resposta de auditoria inconsistente');
     for (const item of items) {
       if (!Object.hasOwn(counts, item.severity) || !item.url || !item.vulnerable_versions) throw Error('Aviso de segurança inválido');
       counts[item.severity]++;
-      const exception = exceptions.find((entry) => entry.package === name && item.severity === 'low' &&
-        item.url.endsWith(`/${entry.advisory}`) && Date.now() < Date.parse(`${entry.expires}T00:00:00Z`) &&
-        packages[name].every((version) => entry.versions.includes(version)));
+      const exception = exceptionsOverride.find((entry) => entry.package === name && item.url.endsWith(`/${entry.advisory}`) &&
+        now < Date.parse(`${entry.expires}T00:00:00Z`) &&
+        depVersions.length > 0 && depVersions.every((version) => entry.versions.includes(version)));
       advisories.push({ ...item, package: name, exception });
     }
   }
