@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import type { SavedThread } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { normalizeThreadUrl, parseThreadHtml, parseXStatusHtml } from './thread-parser';
+import { normalizeThreadUrl, parseThreadHtml, parseXStatusHtml, extractXArticleUrl, parseXArticleHtml } from './thread-parser';
 import type { ImportedThread, ThreadPost } from './thread-parser';
 import type { CreateThreadDto, ThreadPostDto, UpdateThreadDto } from './dto/threads.dto';
 
@@ -91,24 +91,18 @@ export class ThreadsService {
 
   async importThread(sourceUrl: string): Promise<ImportedThread> {
     let normalized;
-    try {
-      normalized = normalizeThreadUrl(sourceUrl);
-    } catch (error) {
-      throw new BadRequestException(error instanceof Error ? error.message : 'Link inválido.');
-    }
+    try { normalized = normalizeThreadUrl(sourceUrl); }
+    catch (error) { throw new BadRequestException(error instanceof Error ? error.message : 'Link inválido.'); }
 
     let imported: ImportedThread | null = null;
+    let articleUrl: string | null = null;
     const readerHtml = await fetchPublicHtml(normalized.readerUrl);
     if (readerHtml) {
       try {
         const thread = parseThreadHtml(readerHtml, normalized);
-        if (!thread.posts.length || thread.posts.length > MAX_IMPORTED_POSTS) {
-          throw new Error('A thread não contém uma quantidade válida de posts.');
-        }
+        if (!thread.posts.length || thread.posts.length > MAX_IMPORTED_POSTS) throw new Error('A thread não contém uma quantidade válida de posts.');
         imported = thread;
-      } catch {
-        // The thread-reader service may not recognize long-form X posts.
-      }
+      } catch { /* The public reader may not recognize long-form X articles. */ }
     }
 
     const xPageUrl = normalized.sourceUrl.startsWith('https://x.com/')
@@ -116,17 +110,28 @@ export class ThreadsService {
       : `https://x.com/i/status/${normalized.tweetId}`;
     const xHtml = await fetchPublicHtml(xPageUrl);
     if (xHtml) {
+      articleUrl = extractXArticleUrl(xHtml);
       try {
         const post = parseXStatusHtml(xHtml, normalized);
         if (post.posts.length && post.posts.length <= MAX_IMPORTED_POSTS &&
             (!imported || post.posts.length >= imported.posts.length)) imported = post;
-      } catch {
-        // Report one actionable error after both supported sources have been tried.
+      } catch { /* Try the linked public article before reporting an error. */ }
+    }
+
+    if (articleUrl) {
+      const articleHtml = await fetchPublicHtml(articleUrl);
+      if (articleHtml) {
+        try {
+          const article = parseXArticleHtml(articleHtml, normalized.sourceUrl);
+          const articleChars = article.posts.reduce((sum, post) => sum + post.text.length, 0);
+          const importedChars = imported?.posts.reduce((sum, post) => sum + post.text.length, 0) ?? 0;
+          if (article.posts.length && article.posts.length <= MAX_IMPORTED_POSTS && articleChars > importedChars) imported = article;
+        } catch { /* Article is private, removed, or has changed markup. */ }
       }
     }
 
     if (imported) return imported;
-    throw new BadGatewayException('Não consegui extrair essa thread. Confira se o link é público e tente novamente.');
+    throw new BadGatewayException('Não consegui extrair essa thread ou artigo público do X. Confira se o link é público e tente novamente.');
   }
 
   async listThreads(userId: string, search?: string): Promise<SavedThreadSummary[]> {
