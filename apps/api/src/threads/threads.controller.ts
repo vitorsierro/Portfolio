@@ -12,17 +12,26 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthenticatedRequest, JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { CreateThreadDto, ImportThreadDto, ListThreadsQueryDto, UpdateThreadDto } from './dto/threads.dto';
+import { CreateThreadDto, ImportThreadDto, ListThreadsQueryDto, TranslateReadingDto, UpdateThreadDto } from './dto/threads.dto';
+import { ReaderTranslationService } from './reader-translation.service';
 import { ThreadsService } from './threads.service';
 
 @Controller('admin/threads')
 @UseGuards(JwtAuthGuard)
 export class ThreadsController {
-  constructor(private readonly threadsService: ThreadsService) {}
+  constructor(
+    private readonly threadsService: ThreadsService,
+    private readonly readerTranslation: ReaderTranslationService,
+  ) {}
 
   @Post('import')
   importThread(@Body() body: ImportThreadDto) {
     return this.threadsService.importThread(body.sourceUrl);
+  }
+
+  @Post('translate')
+  translate(@Body() body: TranslateReadingDto) {
+    return this.readerTranslation.translate(body.posts, body.targetLang);
   }
 
   @Get()

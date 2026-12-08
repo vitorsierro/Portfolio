@@ -10,7 +10,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { normalizeThreadUrl, parseThreadHtml, parseXStatusHtml } from './thread-parser';
 import type { ImportedThread, ThreadPost } from './thread-parser';
 import type { CreateThreadDto, ThreadPostDto, UpdateThreadDto } from './dto/threads.dto';
-import { translateThread } from './thread-translation';
 
 const MAX_READER_HTML_BYTES = 2 * 1024 * 1024;
 const MAX_IMPORTED_POSTS = 100;
@@ -126,7 +125,7 @@ export class ThreadsService {
       }
     }
 
-    if (imported) return translateThread(imported);
+    if (imported) return imported;
     throw new BadGatewayException('Não consegui extrair essa thread. Confira se o link é público e tente novamente.');
   }
 

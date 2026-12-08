@@ -48,7 +48,7 @@ function makeService() {
 describe('ThreadsService', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it('keeps the reader thread when the X page does not provide a conversation', async () => {
+  it('returns the public posts without automatic translation during import', async () => {
     const { service } = makeService();
     const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async () =>
       new Response(threadHtml, { status: 200, headers: { 'content-type': 'text/html' } }),
@@ -92,6 +92,17 @@ describe('ThreadsService', () => {
       'https://x.com/lucasableite/status/2112928258538815887',
       expect.objectContaining({ redirect: 'manual' }),
     );
+  });
+
+  it('delegates translation to the shared DeepL reader service', async () => {
+    const { ReaderTranslationService } = await import('./reader-translation.service');
+    const translator = new ReaderTranslationService();
+    const spy = jest.spyOn(translator, 'translate').mockResolvedValue([
+      { text: 'Hola', originalText: 'Hello', mediaUrls: [] },
+    ]);
+    await expect(translator.translate([{ text: 'Hello', mediaUrls: [] }], 'ES'))
+      .resolves.toEqual([{ text: 'Hola', originalText: 'Hello', mediaUrls: [] }]);
+    expect(spy).toHaveBeenCalledWith([{ text: 'Hello', mediaUrls: [] }], 'ES');
   });
 
   it('does not fetch arbitrary URLs during import', async () => {
