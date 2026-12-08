@@ -51,6 +51,7 @@ export interface ThreadPost {
   text: string;
   mediaUrls: string[];
   originalText?: string;
+  articleUrl?: string;
 }
 
 export interface ImportedThread {
@@ -181,6 +182,45 @@ export function parseThreadHtml(
   };
 }
 
+export function extractXArticleUrl(html: string): string | null {
+  const document = parseDocument(html);
+  for (const node of descendants(document as unknown as HtmlNode)) {
+    if (node.name !== 'a' || !node.attribs?.href) continue;
+    let url: URL;
+    try { url = new URL(node.attribs.href, 'https://x.com'); } catch { continue; }
+    if (url.protocol !== 'https:' || !['x.com', 'twitter.com'].includes(url.hostname.toLowerCase())) continue;
+    const match = url.pathname.match(/^\/i\/article\/(\d+)\/?$/);
+    if (match) return `https://x.com/i/article/${match[1]}`;
+  }
+  return null;
+}
+
+export function parseXArticleHtml(html: string, sourceUrl: string): ImportedThread {
+  const document = parseDocument(html);
+  const all = descendants(document as unknown as HtmlNode);
+  const root = all.find((node) => node.attribs?.['data-testid'] === 'twitterArticleRichTextView')
+    ?? all.find((node) => node.attribs?.['data-testid'] === 'articleBody');
+  if (!root) throw new Error('O artigo do X não contém um corpo público reconhecível.');
+  const nodes = descendants(root);
+  const titleNode = nodes.find((node) => node.name === 'h1') ?? all.find((node) => node.name === 'h1');
+  const title = titleNode ? cleanText(textContent(titleNode)) : '';
+  const blocks = nodes.filter((node) => ['p', 'h2', 'h3', 'blockquote'].includes(node.name ?? '') &&
+    !descendants(node).some((child) => ['p', 'h2', 'h3', 'blockquote'].includes(child.name ?? '')))
+    .map((node) => cleanText(textContent(node))).filter(Boolean);
+  const paragraphs = blocks.filter((text, index) => blocks.indexOf(text) === index);
+  if (!title || !paragraphs.length) throw new Error('O artigo do X não contém texto público legível.');
+  const combined = paragraphs.join('\n\n');
+  if (Buffer.byteLength(combined, 'utf8') > 500_000) throw new Error('O artigo do X excede o limite permitido.');
+  const posts: ThreadPost[] = [];
+  for (let start = 0; start < combined.length;) {
+    let end = Math.min(start + 20_000, combined.length);
+    if (end < combined.length && /[\uD800-\uDBFF]/.test(combined[end - 1])) end -= 1;
+    posts.push({ text: combined.slice(start, end), mediaUrls: [] });
+    start = end;
+  }
+  return { title: title.slice(0, 300), sourceUrl, authorName: '', authorHandle: '', posts };
+}
+
 function readScriptString(script: string, property: string): string | null {
   const token = `${property}:"`;
   const start = script.indexOf(token);
@@ -290,12 +330,13 @@ export function parseXStatusHtml(
     ? normalized.sourceUrl
     : `https://x.com/${handle}/status/${normalized.tweetId}`;
   const postText = cleanText(text);
+  const articleUrl = extractXArticleUrl(html);
   return {
     title: postText.slice(0, 300),
     sourceUrl,
     authorName: cleanText(authorName).slice(0, 200),
     authorHandle: `@${handle}`,
-    posts: [{ text: postText, mediaUrls: [] }],
+    posts: [{ text: postText, mediaUrls: [], ...(articleUrl ? { articleUrl } : {}) }],
   };
 }
 
