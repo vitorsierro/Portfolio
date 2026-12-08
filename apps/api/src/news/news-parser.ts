@@ -48,6 +48,37 @@ export function parseNewsHtml(html: string, sourceUrl: string): NewsArticle {
 
   // HTML-embedded JSON content can come from the server as decoded or escaped markup.
   if (isHealthyMale) {
+    // The Next.js page serializes article data in an application/json payload.
+    for (const node of nodes.filter((item) => item.name === 'script' && item.attribs?.type === 'application/json')) {
+      try {
+        const payload: unknown = JSON.parse((node.children ?? []).map((child) => child.data ?? '').join(''));
+        const props = object(object(payload).props);
+        const pageProps = object(props.pageProps);
+        const article = object(pageProps.article);
+        if (typeof article.title === 'string') articleTitle = clean(article.title);
+        if (typeof article.content === 'string') {
+          const extracted = articleParagraphs(parseDocument(article.content) as unknown as Node);
+          if (extracted.join('').length > paragraphs.join('').length) paragraphs = extracted;
+        }
+      } catch { /* Ignore non-JSON or unrelated application state. */ }
+    }
+    // Healthy Male may also expose canonical JSON-LD metadata.
+    for (const node of nodes.filter((item) => item.name === 'script' && item.attribs?.type === 'application/ld+json')) {
+      try {
+        const payload: unknown = JSON.parse((node.children ?? []).map((child) => child.data ?? '').join(''));
+        const record = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
+        if (typeof record.headline === 'string') articleTitle = clean(record.headline);
+        if (typeof record.articleBody === 'string') {
+          const extracted = record.articleBody.split(/\n+/).map(plain).filter(Boolean);
+          if (extracted.join('').length > paragraphs.join('').length) paragraphs = extracted;
+        }
+        if (!author && typeof record.author === 'object' && record.author) {
+          const schemaAuthor = record.author as Record<string, unknown>;
+          if (typeof schemaAuthor.name === 'string') author = schemaAuthor.name;
+        }
+        if (!publishedAt && typeof record.datePublished === 'string') publishedAt = record.datePublished;
+      } catch { /* Other structured data may not describe the article. */ }
+    }
     for (const node of nodes.filter((item) => item.name === 'script' && !item.attribs?.type)) {
       const raw = (node.children ?? []).map((child) => child.data ?? '').join('');
       const fields = [...raw.matchAll(/"(?:content|title)":"((?:\\.|[^"\\])*)"/g)];
