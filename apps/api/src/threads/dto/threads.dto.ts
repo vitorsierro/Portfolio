@@ -69,6 +69,19 @@ export class CreateThreadDto {
   posts!: ThreadPostDto[];
 }
 
+export class TranslateReadingDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => ThreadPostDto)
+  posts!: ThreadPostDto[];
+
+  @IsString()
+  @Matches(/^(PT|ES|EN)$/)
+  targetLang!: 'PT' | 'ES' | 'EN';
+}
+
 export class UpdateThreadDto {
   @IsOptional()
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
