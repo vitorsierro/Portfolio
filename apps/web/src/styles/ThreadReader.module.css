@@ -1,4 +1,4 @@
-.shell {
+ .shell {
   --thread-ink: #17202a;
   --thread-muted: #6b7280;
   --thread-line: #e5e1d8;
@@ -68,6 +68,18 @@
 .emptyState, .loadingState { padding: 44px 20px; border: 1px dashed #d8d3ca; border-radius: 12px; color: var(--thread-muted); text-align: center; }
 .emptyTitle { margin: 0 0 8px; color: var(--thread-ink); font-family: Georgia, 'Times New Roman', serif; font-size: 24px; font-weight: 500; }
 .emptyState p { margin: 0 0 16px; font-size: 14px; line-height: 1.6; }
+.readerModes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 26px; }
+.modeButton { display: grid; min-height: 112px; align-content: start; gap: 8px; padding: 18px; border: 1px solid var(--thread-line); border-radius: 12px; background: #fff; color: var(--thread-ink); cursor: pointer; font: inherit; text-align: left; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
+.modeButton:hover { border-color: #cbb9aa; background: #fcfaf7; }
+.modeButton:focus-visible, .translationControls button:focus-visible { outline: 3px solid rgb(154 91 53 / 30%); outline-offset: 2px; }
+.modeButtonActive { border-color: var(--thread-accent); background: #fbf6f1; box-shadow: 0 0 0 2px rgb(154 91 53 / 10%); }
+.modeTitle { color: var(--thread-ink); font-size: 14px; font-weight: 750; }
+.modeDescription { color: var(--thread-muted); font-size: 12px; line-height: 1.5; }
+.translationControls { width: 100%; margin: 14px 0 4px; padding: 14px; border: 1px solid var(--thread-line); border-radius: 10px; text-align: left; }
+.translationControls legend { padding: 0 6px; }
+.translationButtons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.secondaryButton[aria-pressed="true"] { border-color: var(--thread-accent); background: #fbf6f1; color: #744124; }
+.secondaryButton:focus-visible, .primaryButton:focus-visible { outline: 3px solid rgb(154 91 53 / 30%); outline-offset: 2px; }
 .modalOverlay { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(17 24 31 / 58%); }
 .editDialog { display: grid; width: min(900px, 100%); max-height: min(90vh, 900px); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; border-radius: 14px; background: #fff; box-shadow: 0 25px 80px rgb(0 0 0 / 25%); }
 .modalHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 22px; border-bottom: 1px solid var(--thread-line); }
@@ -81,6 +93,10 @@
   .masthead { align-items: flex-start; flex-direction: column; }
   .inputRow { align-items: stretch; flex-direction: column; }
   .inputRow .primaryButton { width: 100%; }
+  .readerModes { grid-template-columns: 1fr; gap: 8px; }
+  .modeButton { min-height: auto; padding: 15px; }
+  .translationButtons { display: grid; grid-template-columns: 1fr; }
+  .translationButtons .secondaryButton { width: 100%; }
   .thread { margin-top: 24px; padding: 24px 18px; }
   .post { grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding: 21px 0; }
   .postIndex { width: 24px; height: 24px; }
